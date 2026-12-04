@@ -9,6 +9,7 @@
   import { ScrollArea } from "$lib/components/ui/scroll-area";
   import ExtensionHeader from "$lib/components/ExtensionHeader.svelte";
   import FilePreview from "$lib/components/FilePreview.svelte";
+  import { Star } from "phosphor-svelte";
 
   type ClipboardItem = {
     id: string;
@@ -16,30 +17,69 @@
     timestamp: number;
     item_type: string; // "Text" | "Image" | "File"
     thumbnail?: string;
+    is_favorite?: boolean;
   };
 
   let items = $state<ClipboardItem[]>([]);
   let searchQuery = $state("");
+  let showFavoritesOnly = $state(false);
   let selectedIndex = $state(0);
   let headerRef: ExtensionHeader;
   let unlisten: () => void;
   // let listContainer: HTMLDivElement; // ScrollArea handles refs differently if needed, or we just look up by ID
 
-  // Derived state for filtered items
+  // Derived state for favorite count & filtered items
+  let favoriteCount = $derived(items.filter((item) => item.is_favorite).length);
+
   let filteredItems = $derived(
-    items.filter((item) =>
-      item.text.toLowerCase().includes(searchQuery.toLowerCase()),
+    items.filter(
+      (item) =>
+        (!showFavoritesOnly || item.is_favorite) &&
+        item.text.toLowerCase().includes(searchQuery.toLowerCase()),
     ),
   );
 
   async function fetchHistory() {
     try {
+      const currentSelectedId =
+        items.length > 0 ? filteredItems[selectedIndex]?.id : undefined;
       items = await invoke<ClipboardItem[]>("get_clipboard_history");
-      selectedIndex = 0; // Reset selection on update
+      if (currentSelectedId) {
+        const nextIdx = filteredItems.findIndex(
+          (i) => i.id === currentSelectedId,
+        );
+        selectedIndex =
+          nextIdx >= 0
+            ? nextIdx
+            : Math.min(selectedIndex, Math.max(0, filteredItems.length - 1));
+      } else {
+        selectedIndex = 0;
+      }
     } catch (e) {
       console.error("Failed to fetch history:", e);
     }
   }
+
+  const toggleFavorite = async (item: ClipboardItem, e?: MouseEvent) => {
+    e?.stopPropagation();
+    const prev = Boolean(item.is_favorite);
+    items = items.map((i) =>
+      i.id === item.id ? { ...i, is_favorite: !prev } : i,
+    );
+    try {
+      await invoke<boolean>("toggle_clipboard_favorite", { itemId: item.id });
+    } catch (err) {
+      console.error("Failed to toggle favorite:", err);
+      items = items.map((i) =>
+        i.id === item.id ? { ...i, is_favorite: prev } : i,
+      );
+    }
+  };
+
+  const toggleFavoritesFilter = () => {
+    showFavoritesOnly = !showFavoritesOnly;
+    selectedIndex = 0;
+  };
 
   const handleBack = () => {
     goto("/");
@@ -139,7 +179,25 @@
     onInput={handleSearch}
     onBack={handleBack}
     onKeyDown={handleKeyDown}
-  />
+  >
+    {#snippet right()}
+      <button
+        type="button"
+        onclick={toggleFavoritesFilter}
+        class="flex h-9 flex-shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition-[transform,background-color,border-color,color] duration-120 active:scale-95 {showFavoritesOnly
+          ? 'border-amber-500/40 bg-amber-500/10 text-amber-500'
+          : 'border-border/60 bg-background/80 text-muted-foreground hover:bg-muted/80 hover:text-foreground'}"
+        title={showFavoritesOnly ? "显示全部记录" : "仅查看收藏"}
+        aria-pressed={showFavoritesOnly}
+      >
+        <Star
+          class="size-3.5"
+          weight={showFavoritesOnly ? "fill" : "regular"}
+        />
+        <span>收藏{favoriteCount > 0 ? ` (${favoriteCount})` : ""}</span>
+      </button>
+    {/snippet}
+  </ExtensionHeader>
 
   <div class="flex flex-1 gap-2 overflow-hidden pt-2">
     <!-- Left List Pane -->
@@ -151,6 +209,8 @@
           >
             {#if searchQuery}
               无匹配记录
+            {:else if showFavoritesOnly}
+              暂无收藏记录
             {:else}
               暂无历史记录
             {/if}
@@ -158,14 +218,22 @@
         {:else}
           <div class="flex flex-col gap-1">
             {#each filteredItems as item, index (item.id)}
-              <button
+              <div
                 id="item-{index}"
+                role="button"
+                tabindex="0"
                 class="group flex w-full cursor-pointer flex-row items-center gap-3 rounded-xl border px-3 py-2 text-left font-sans text-xs transition-[transform,background-color,border-color] duration-120 active:scale-[0.985]
                     {selectedIndex === index
                   ? 'border-border/60 bg-accent text-accent-foreground shadow-2xs'
                   : 'text-foreground/80 hover:bg-muted/60 border-transparent'}"
                 onclick={() => (selectedIndex = index)}
                 ondblclick={() => handleItemSelect(item)}
+                onkeydown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    selectedIndex = index;
+                  }
+                }}
               >
                 <!-- Left: Thumbnail or Spacer -->
                 {#if item.item_type === "Image" && item.thumbnail}
@@ -198,22 +266,38 @@
                   {/if}
                 </div>
 
-                <!-- Right: Metadata -->
+                <!-- Right: Metadata & Favorite -->
                 <div
                   class="flex flex-shrink-0 flex-col items-end gap-0.5 self-start pt-0.5"
                 >
-                  <span
-                    class="text-muted-foreground/50 text-[9px] font-semibold tracking-wider uppercase"
-                  >
-                    {item.item_type}
-                  </span>
+                  <div class="flex items-center gap-1">
+                    <button
+                      type="button"
+                      class="flex h-4 w-4 cursor-pointer items-center justify-center rounded transition-opacity {item.is_favorite
+                        ? 'text-amber-500 opacity-100'
+                        : 'text-muted-foreground/50 opacity-0 group-hover:opacity-100 hover:text-amber-500'}"
+                      onclick={(e) => toggleFavorite(item, e)}
+                      title={item.is_favorite ? "取消收藏" : "收藏"}
+                      aria-label={item.is_favorite ? "取消收藏" : "收藏"}
+                    >
+                      <Star
+                        class="size-3"
+                        weight={item.is_favorite ? "fill" : "regular"}
+                      />
+                    </button>
+                    <span
+                      class="text-muted-foreground/50 text-[9px] font-semibold tracking-wider uppercase"
+                    >
+                      {item.item_type}
+                    </span>
+                  </div>
                   <span
                     class="text-muted-foreground/50 font-mono text-[10px] tabular-nums"
                   >
                     {formatTime(item.timestamp)}
                   </span>
                 </div>
-              </button>
+              </div>
             {/each}
           </div>
         {/if}
@@ -238,6 +322,20 @@
                 >{selectedItem.item_type}</span
               >
             </div>
+            <button
+              type="button"
+              onclick={() => toggleFavorite(selectedItem)}
+              class="flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors {selectedItem.is_favorite
+                ? 'border-amber-500/30 bg-amber-500/10 text-amber-500 hover:bg-amber-500/15'
+                : 'border-border/50 text-muted-foreground hover:bg-muted/60 hover:text-foreground'}"
+              title={selectedItem.is_favorite ? "取消收藏" : "收藏此记录"}
+            >
+              <Star
+                class="size-3.5"
+                weight={selectedItem.is_favorite ? "fill" : "regular"}
+              />
+              <span>{selectedItem.is_favorite ? "已收藏" : "收藏"}</span>
+            </button>
           </div>
 
           <!-- Fixed File Path Info (if applicable) -->
