@@ -9,4 +9,6 @@ pub struct ClipboardItem {
     pub thumbnail: Option<String>,
     #[serde(default)]
     pub image_path: Option<String>,
+    #[serde(default)]
+    pub is_favorite: bool,
 }

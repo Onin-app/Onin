@@ -43,12 +43,27 @@ impl ClipboardHistory {
         }
 
         items.push_front(item);
-        if items.len() > MAX_HISTORY_SIZE {
-            items.pop_back();
+        // 仅统计未收藏的记录数量，确保已收藏的记录不会被新历史挤掉
+        let non_fav_count = items.iter().filter(|i| !i.is_favorite).count();
+        if non_fav_count > MAX_HISTORY_SIZE {
+            if let Some(pos) = items.iter().rposition(|i| !i.is_favorite) {
+                items.remove(pos);
+            }
         }
 
         // Persist change
         storage::save_history(app, &items);
+    }
+
+    pub fn toggle_favorite(&self, app: &AppHandle, item_id: &str) -> Option<bool> {
+        let mut items = self.items.lock().unwrap();
+        if let Some(item) = items.iter_mut().find(|i| i.id == item_id) {
+            item.is_favorite = !item.is_favorite;
+            let new_state = item.is_favorite;
+            storage::save_history(app, &items);
+            return Some(new_state);
+        }
+        None
     }
 
     pub fn get_all(&self) -> Vec<ClipboardItem> {
@@ -139,6 +154,7 @@ impl ClipboardMonitor {
                                 item_type: "Image".to_string(),
                                 thumbnail: Some(thumbnail.clone()),
                                 image_path: None,
+                                is_favorite: false,
                             });
 
                             // 预热剪贴板内容缓存，以便快捷键呼出时直接命中缓存（0ms延迟）
@@ -198,6 +214,7 @@ impl ClipboardHandler for ClipboardMonitor {
                         item_type: "File".to_string(),
                         thumbnail: None,
                         image_path: None,
+                        is_favorite: false,
                     });
 
                     // 预热剪贴板文件缓存
@@ -257,6 +274,7 @@ impl ClipboardHandler for ClipboardMonitor {
                             item_type: "Text".to_string(),
                             thumbnail: None,
                             image_path: None,
+                            is_favorite: false,
                         });
 
                         // 预热剪贴板文本缓存

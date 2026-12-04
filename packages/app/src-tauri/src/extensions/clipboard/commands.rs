@@ -132,6 +132,21 @@ pub fn get_clipboard_history(state: State<'_, ClipboardHistory>) -> Vec<Clipboar
     state.get_all()
 }
 
+#[command]
+pub fn toggle_clipboard_favorite(
+    app: tauri::AppHandle,
+    item_id: String,
+    state: State<'_, ClipboardHistory>,
+) -> Result<bool, String> {
+    match state.toggle_favorite(&app, &item_id) {
+        Some(is_favorite) => {
+            let _ = app.emit("clipboard-update", ());
+            Ok(is_favorite)
+        }
+        None => Err(format!("Clipboard item not found: {}", item_id)),
+    }
+}
+
 fn write_to_clipboard(app: &tauri::AppHandle, item: &ClipboardItem) -> Result<(), String> {
     let mut last_err = String::new();
     for _i in 0..5 {
