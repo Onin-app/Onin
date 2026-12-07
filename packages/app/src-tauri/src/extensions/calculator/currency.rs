@@ -271,14 +271,23 @@ fn fetch_and_cache_rates() -> Result<(), String> {
 
     // 获取所有支持货币相对于 EUR 的汇率
     let currencies = "USD,CNY,JPY,GBP,KRW,HKD,TWD,SGD,AUD,CAD,CHF";
-    let url = format!("https://api.frankfurter.app/latest?to={}", currencies);
-
-    let response: FrankfurterResponse = client
-        .get(&url)
-        .send()
-        .map_err(|e| format!("网络请求失败: {}", e))?
-        .json()
-        .map_err(|e| format!("解析响应失败: {}", e))?;
+    // 第二个地址返回相同格式（ECB 数据），仅在 frankfurter.app 请求失败时使用
+    let hosts = [
+        "https://api.frankfurter.app/latest",
+        "https://allratestoday.com/api/compat/frankfurter/latest",
+    ];
+    let mut response = None;
+    let mut last_error = String::new();
+    for host in hosts {
+        match fetch_rates(&client, &format!("{}?to={}", host, currencies)) {
+            Ok(r) => {
+                response = Some(r);
+                break;
+            }
+            Err(e) => last_error = e,
+        }
+    }
+    let response = response.ok_or(last_error)?;
 
     // 构建汇率表（包含 EUR 自身）
     let mut rates = response.rates;
@@ -293,6 +302,17 @@ fn fetch_and_cache_rates() -> Result<(), String> {
     });
 
     Ok(())
+}
+
+fn fetch_rates(client: &Client, url: &str) -> Result<FrankfurterResponse, String> {
+    client
+        .get(url)
+        .send()
+        .map_err(|e| format!("网络请求失败: {}", e))?
+        .error_for_status()
+        .map_err(|e| format!("网络请求失败: {}", e))?
+        .json()
+        .map_err(|e| format!("解析响应失败: {}", e))
 }
 
 /// 格式化货币结果（不包含日期）
