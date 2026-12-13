@@ -13,6 +13,13 @@
   </p>
 </div>
 
+> [!IMPORTANT]
+> **停止功能开发与下一代项目公告**
+>
+> **Onin** 已停止新功能开发，目前仅保留必要 Bug 修复。
+>
+> 下一代 Onin 为 **[yuan](https://github.com/b-yp/yuan)**，欢迎前往关注与使用。
+
 <div align="center">
   <img src="image.png" alt="Onin Screenshot" width="800" />
 </div>

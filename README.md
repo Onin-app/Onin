@@ -13,6 +13,13 @@
   </p>
 </div>
 
+> [!IMPORTANT]
+> **Maintenance Mode & Next-Gen Successor**
+>
+> Active feature development on **Onin** has been discontinued. This repository is now in maintenance mode and will only receive essential bug fixes.
+>
+> The next generation of Onin is **[yuan](https://github.com/b-yp/yuan)**.
+
 <div align="center">
   <img src="image.png" alt="Onin Screenshot" width="800" />
 </div>
@@ -40,7 +47,8 @@ This is a common issue with apps not signed by Apple. To fix it, run the followi
 ```bash
 xattr -cr /Applications/Onin.app
 ```
-*(Make sure to move the app to your `Applications` folder first, or adjust the path provided in the command)*
+
+_(Make sure to move the app to your `Applications` folder first, or adjust the path provided in the command)_
 
 ### ✨ Key Features
 
